@@ -932,6 +932,8 @@ aar artifact already exists, continuing...''');
     required String appId,
     required int releaseId,
     required Json metadata,
+    String? updateMode,
+    String? notes,
   }) async {
     final createPatchProgress = logger.progress('Creating patch');
     try {
@@ -939,6 +941,8 @@ aar artifact already exists, continuing...''');
         appId: appId,
         releaseId: releaseId,
         metadata: metadata,
+        updateMode: updateMode,
+        notes: notes,
       );
       createPatchProgress.complete();
       return patch;
@@ -996,6 +1000,29 @@ aar artifact already exists, continuing...''');
     }
   }
 
+  /// Updates the restart policy (`silent` | `prompt` | `force`) and/or notes
+  /// for an existing patch.
+  Future<Map<String, dynamic>> updatePatchPolicy({
+    required String appId,
+    required int patchId,
+    String? updateMode,
+    String? notes,
+  }) async {
+    final progress = logger.progress('Updating patch policy');
+    try {
+      final updated = await codePushClient.updatePatchPolicy(
+        appId: appId,
+        patchId: patchId,
+        updateMode: updateMode,
+        notes: notes,
+      );
+      progress.complete();
+      return updated;
+    } catch (error) {
+      _handleErrorAndExit(error, progress: progress);
+    }
+  }
+
   /// Publishes a patch to the Shorebird server. This consists of creating a
   /// patch, uploading patch artifacts, and promoting the patch to a specific
   /// channel based on the provided [track].
@@ -1006,11 +1033,15 @@ aar artifact already exists, continuing...''');
     required ReleasePlatform platform,
     required DeploymentTrack track,
     required Map<Arch, PatchArtifactBundle> patchArtifactBundles,
+    String? updateMode,
+    String? notes,
   }) async {
     final patch = await createPatch(
       appId: appId,
       releaseId: releaseId,
       metadata: metadata,
+      updateMode: updateMode,
+      notes: notes,
     );
 
     await createPatchArtifacts(

@@ -149,6 +149,8 @@ More info: ${troubleshootingUrl.toLink()}.
       platform: releaseType.releasePlatform,
       track: track,
       patchArtifactBundles: artifacts,
+      updateMode: argResults['mode'] as String?,
+      notes: argResults['notes'] as String?,
     );
   }
 

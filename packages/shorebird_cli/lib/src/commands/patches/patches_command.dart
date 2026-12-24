@@ -10,6 +10,7 @@ class PatchesCommand extends ShorebirdCommand {
     addSubcommand(PatchesInfoCommand());
     addSubcommand(PatchesListCommand());
     addSubcommand(PromoteCommand());
+    addSubcommand(SetPolicyCommand());
     addSubcommand(SetTrackCommand());
   }
 

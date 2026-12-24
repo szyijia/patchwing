@@ -424,14 +424,22 @@ class CodePushClient {
     required String appId,
     required int releaseId,
     required Json metadata,
+    String? updateMode,
+    String? notes,
   }) async {
     final request = CreatePatchRequest(
       releaseId: releaseId,
       metadata: metadata,
     );
+    final payload = <String, dynamic>{
+      ...request.toJson(),
+      if (updateMode != null && updateMode.isNotEmpty)
+        'update_mode': updateMode,
+      if (notes != null && notes.isNotEmpty) 'notes': notes,
+    };
     final response = await _httpClient.post(
       Uri.parse('$_v1/apps/$appId/patches'),
-      body: json.encode(request.toJson()),
+      body: json.encode(payload),
     );
 
     if (!response.isSuccess) {
@@ -440,6 +448,30 @@ class CodePushClient {
 
     final body = json.decode(response.body) as Map<String, dynamic>;
     return Patch.fromJson(body);
+  }
+
+  /// Updates the rollout/restart policy (`silent` | `prompt` | `force`) and/or
+  /// user-facing notes for an existing patch.
+  Future<Map<String, dynamic>> updatePatchPolicy({
+    required String appId,
+    required int patchId,
+    String? updateMode,
+    String? notes,
+  }) async {
+    final payload = <String, dynamic>{
+      if (updateMode != null) 'update_mode': updateMode,
+      if (notes != null) 'notes': notes,
+    };
+    final response = await _httpClient.patch(
+      Uri.parse('$_v1/apps/$appId/patches/$patchId/policy'),
+      body: json.encode(payload),
+    );
+
+    if (!response.isSuccess) {
+      throw _parseErrorResponse(response.statusCode, response.body);
+    }
+
+    return json.decode(response.body) as Map<String, dynamic>;
   }
 
   /// Create a new release for the app with the provided [appId].

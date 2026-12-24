@@ -98,6 +98,19 @@ To target the latest release (e.g. the release that was most recently updated) u
         help: 'The track to publish the patch to.',
         defaultsTo: DeploymentTrack.stable.channel,
       )
+      ..addOption(
+        'mode',
+        help:
+            'Client restart policy for this patch '
+            '(silent: next cold start, prompt: dismissible restart dialog, '
+            'force: blocking restart dialog).',
+        allowed: ['silent', 'prompt', 'force'],
+        defaultsTo: 'silent',
+      )
+      ..addOption(
+        'notes',
+        help: 'Optional update notes shown to users in prompt/force dialogs.',
+      )
       ..addFlag(
         'staging',
         negatable: false,
