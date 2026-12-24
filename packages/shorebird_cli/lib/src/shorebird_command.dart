@@ -56,6 +56,10 @@ abstract class ShorebirdCommand extends Command<int> {
   /// [ArgResults] for the current command.
   ArgResults get results => testArgResults ?? argResults!;
 
+  /// [ArgResults] for the current command, or `null` if invoked directly in
+  /// unit tests without parsed arguments.
+  ArgResults? get resultsOrNull => testArgResults ?? argResults;
+
   /// Whether the `--json` global flag was passed.
   ///
   /// Reads from the [isJsonModeRef] scoped dependency, which is set by the

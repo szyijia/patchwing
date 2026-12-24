@@ -252,4 +252,21 @@ void main() {
         .timeout(const Duration(seconds: 10));
     expect(value, 42);
   });
+
+  test('writes and reads persisted API key credentials with 0600 mode', () {
+    store.writeApiKey(
+      const SavedApiKey(
+        apiKey: 'pw_api_test_key_123',
+        email: '18665856005@szyijia.cn',
+      ),
+    );
+    final loaded = store.tryReadApiKey();
+    expect(loaded, isNotNull);
+    expect(loaded!.apiKey, 'pw_api_test_key_123');
+    expect(loaded.email, '18665856005@szyijia.cn');
+    if (!Platform.isWindows) {
+      final mode = File(store.path).statSync().mode & 0x1ff;
+      expect(mode, 0x180); // 0600
+    }
+  });
 }

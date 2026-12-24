@@ -4,6 +4,25 @@ import 'dart:io';
 
 import 'package:googleapis_auth/googleapis_auth.dart';
 
+/// Persisted non-interactive API key credentials.
+class SavedApiKey {
+  /// Creates a [SavedApiKey].
+  const SavedApiKey({required this.apiKey, this.email});
+
+  /// The raw `pw_api_...` token.
+  final String apiKey;
+
+  /// Optional cached user email returned when the key was verified.
+  final String? email;
+
+  /// Serializes this API key record to JSON.
+  Map<String, dynamic> toJson() => {
+    'type': 'api_key',
+    'api_key': apiKey,
+    if (email != null) 'email': email,
+  };
+}
+
 /// Synchronizes interactive CLI credentials, including rotating refresh tokens.
 /// The lock file is stable: never rename or delete it when replacing
 /// credentials.
@@ -50,6 +69,27 @@ class CredentialStore {
     }
   }
 
+  /// Reads a saved API key if [path] exists and holds an API key payload.
+  SavedApiKey? tryReadApiKey() {
+    final file = File(path);
+    if (!file.existsSync()) return null;
+    try {
+      final decoded = jsonDecode(file.readAsStringSync());
+      if (decoded is! Map<String, dynamic>) return null;
+      final apiKey = decoded['api_key'];
+      if (apiKey is String && apiKey.isNotEmpty) {
+        final email = decoded['email'];
+        return SavedApiKey(
+          apiKey: apiKey,
+          email: email is String && email.isNotEmpty ? email : null,
+        );
+      }
+    } on Exception {
+      return null;
+    }
+    return null;
+  }
+
   /// Reads the current file, failing explicitly when removed or corrupted.
   AccessCredentials read() {
     final file = File(path);
@@ -62,7 +102,13 @@ class CredentialStore {
   }
 
   /// Call only while holding [locked]. Same-directory rename is atomic.
-  void write(AccessCredentials credentials) {
+  void write(AccessCredentials credentials) => _writeJson(credentials.toJson());
+
+  /// Call only while holding [locked]. Atomically writes a saved API key with
+  /// 0600 permissions.
+  void writeApiKey(SavedApiKey savedApiKey) => _writeJson(savedApiKey.toJson());
+
+  void _writeJson(Map<String, dynamic> payload) {
     final destination = File(path);
     destination.parent.createSync(recursive: true);
     final temporaryDirectory = destination.parent.createTempSync(
@@ -80,7 +126,7 @@ class CredentialStore {
       }
       final temporary = File('${temporaryDirectory.path}/credentials.json')
         ..writeAsStringSync(
-          jsonEncode(credentials.toJson()),
+          jsonEncode(payload),
           flush: true,
         );
       if (!Platform.isWindows) {

@@ -295,11 +295,74 @@ class Auth {
   Future<void> login({required void Function(String) prompt}) async {
     await _credentialStore.locked(() async {
       if (File(credentialsFilePath).existsSync()) {
-        _credentials = _credentialStore.read();
-        _email = _credentials!.email;
-        _credentialsPersisted = true;
+        final savedApiKey = _credentialStore.tryReadApiKey();
+        if (savedApiKey != null) {
+          _apiKey = savedApiKey.apiKey;
+          _email = savedApiKey.email;
+          _credentialsPersisted = true;
+        } else {
+          _credentials = _credentialStore.read();
+          _email = _credentials!.email;
+          _credentialsPersisted = true;
+        }
       }
       await _login(prompt: prompt);
+    });
+  }
+
+  /// Authenticates non-interactively using a Patchwing API key (`pw_api_...`),
+  /// verifies it against the server, and persists it to [credentialsFilePath].
+  Future<void> loginWithApiKey({
+    required String apiKey,
+    bool force = false,
+  }) async {
+    final trimmed = apiKey.trim();
+    if (!trimmed.startsWith('pw_api_')) {
+      throw const FormatException(
+        'Invalid Patchwing API key. Expected a token starting with "pw_api_".',
+      );
+    }
+
+    await _credentialStore.locked(() async {
+      if (!force && File(credentialsFilePath).existsSync()) {
+        final savedApiKey = _credentialStore.tryReadApiKey();
+        if (savedApiKey != null) {
+          _apiKey = savedApiKey.apiKey;
+          _email = savedApiKey.email;
+          _credentialsPersisted = true;
+        } else {
+          _credentials = _credentialStore.read();
+          _email = _credentials!.email;
+          _credentialsPersisted = true;
+        }
+      }
+
+      if (!force && isAuthenticated) {
+        throw UserAlreadyLoggedInException(email: _email);
+      }
+
+      final verifyClient = ApiKeyClient(
+        apiKey: trimmed,
+        httpClient: _httpClient,
+      );
+      final codePushClient = _buildCodePushClient(
+        httpClient: verifyClient,
+        hostedUri: shorebirdEnv.hostedUri,
+      );
+
+      final user = await codePushClient.getCurrentUser();
+      if (user == null) {
+        throw Exception('Invalid or revoked Patchwing API key.');
+      }
+
+      _credentialStore.writeApiKey(
+        SavedApiKey(apiKey: trimmed, email: user.email),
+      );
+      _apiKey = trimmed;
+      _email = user.email;
+      _credentials = null;
+      _token = null;
+      _credentialsPersisted = true;
     });
   }
 
@@ -341,9 +404,12 @@ class Auth {
   Future<void> logout() async {
     await _credentialStore.locked(() async {
       if (File(credentialsFilePath).existsSync()) {
-        _credentials = _credentialStore.read();
+        final savedApiKey = _credentialStore.tryReadApiKey();
+        if (savedApiKey == null) {
+          _credentials = _credentialStore.read();
+          await _revokeSession();
+        }
       }
-      await _revokeSession();
       _clearCredentials();
     });
   }
@@ -427,11 +493,20 @@ class Auth {
     if (credentialsFile.existsSync()) {
       try {
         final contents = credentialsFile.readAsStringSync();
-        _credentials = oauth2.AccessCredentials.fromJson(
-          json.decode(contents) as Map<String, dynamic>,
-        );
-        _email = _credentials?.email;
-        _credentialsPersisted = true;
+        final decoded = json.decode(contents) as Map<String, dynamic>;
+        final savedApiKey = decoded['api_key'];
+        if (savedApiKey is String && savedApiKey.startsWith('pw_api_')) {
+          _apiKey = savedApiKey;
+          final savedEmail = decoded['email'];
+          _email = savedEmail is String && savedEmail.isNotEmpty
+              ? savedEmail
+              : null;
+          _credentialsPersisted = true;
+        } else {
+          _credentials = oauth2.AccessCredentials.fromJson(decoded);
+          _email = _credentials?.email;
+          _credentialsPersisted = true;
+        }
       } on Exception {
         // Swallow json decode exceptions.
       }
@@ -446,6 +521,8 @@ class Auth {
 
   void _clearCredentials() {
     _credentials = null;
+    _apiKey = null;
+    _token = null;
     _email = null;
     _credentialsPersisted = false;
 
